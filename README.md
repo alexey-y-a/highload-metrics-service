@@ -1,0 +1,50 @@
+# Highload Metrics Service
+
+Высоконагруженный сервис на Go для приёма и статистического анализа потоковых метрик IoT-устройств.
+
+## Что делает сервис
+
+- принимает метрики устройств по HTTP: `device_id`, `timestamp`, `cpu`, `rps`;
+- хранит окно последних 50 событий по каждому устройству;
+- считает rolling average и стандартное отклонение;
+- детектирует аномалии по z-score при `|z| > 2`;
+- кэширует последние метрики и результаты анализа в Redis;
+- публикует метрики Prometheus;
+- разворачивается в Kubernetes (Kind или Minikube) с HPA и NGINX Ingress.
+
+Kafka не используется: достаточно HTTP-приёма и Redis-кэша. Аналитика реализована на чистом Go, без внешних ML-библиотек.
+
+## Стек
+
+- Go 1.22+
+- Redis 7
+- Prometheus, Grafana, Alertmanager
+- Docker, Kubernetes (Kind/Minikube), NGINX Ingress, HPA
+- logrus, prometheus/client_golang, go-redis
+
+## Планируемые эндпоинты
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/api/v1/metrics` | приём метрики и расчёт статистики |
+| GET | `/analyze?device_id=...` | последний результат анализа |
+| GET | `/api/v1/metrics/latest?device_id=...` | последняя метрика из Redis или памяти |
+| GET | `/metrics` | метрики Prometheus |
+| GET | `/healthz` | проверка живости |
+| GET | `/readyz` | проверка готовности |
+
+## Архитектура
+
+```mermaid
+flowchart LR
+    Client[IoT / load generator] --> Ingress[NGINX Ingress]
+    Ingress --> Service[Service]
+    Service --> Pod1[Go pod 1]
+    Service --> Pod2[Go pod 2]
+    Pod1 --> Redis[(Redis)]
+    Pod2 --> Redis
+    Pod1 --> Prom[Prometheus]
+    Pod2 --> Prom
+    Prom --> Grafana[Grafana]
+    HPA[HPA: CPU 70%] -.-> Pod1
+    HPA -.-> Pod2
