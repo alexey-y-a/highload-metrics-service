@@ -56,11 +56,25 @@ flowchart LR
 make run
 ```
 
+## Переменные окружения
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `SERVER_HOST` | `0.0.0.0` | адрес прослушивания |
+| `SERVER_PORT` | `8080` | порт HTTP-сервера |
+| `READ_HEADER_TIMEOUT` | `3s` | таймаут чтения заголовков |
+| `SHUTDOWN_TIMEOUT` | `10s` | таймаут graceful shutdown |
+| `LOG_LEVEL` | `info` | уровень logrus |
+| `LOG_FORMAT` | `text` | формат логов: `text` или `json` |
+
+Файл `.env` не обязателен. В Kubernetes значения приходят из ConfigMap и Secret.
+
 ## Статус
 
 Реализация ведётся по шагам.
 - Шаг 1: создан репозиторий и README.
 - Шаг 2: добавлены Go-модуль, Makefile, HTTP-сервер и `/healthz`.
+- Шаг 3: добавлены config на cleanenv, logrus и таймауты сервера.
 
 ## Документация
 
