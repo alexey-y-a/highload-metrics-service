@@ -5,24 +5,33 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"time"
 
+	"github.com/alexey-y-a/highload-metrics-service/internal/config"
+	"github.com/alexey-y-a/highload-metrics-service/internal/logger"
 	"github.com/sirupsen/logrus"
 )
 
-const (
-	defaultAddr     = ":8080"
-	shutdownTimeout = 10 * time.Second
-)
-
 func Run(ctx context.Context) {
+	cfg, err := config.Load()
+	if err != nil {
+		logrus.WithError(err).Panic("load config")
+	}
+
+	log := logger.New(cfg.GetLogLevel(), cfg.GetLogFormat())
+
+	log.WithFields(logger.Fields{
+		"addr":       cfg.GetServerAddr(),
+		"log_level":  cfg.GetLogLevel(),
+		"log_format": cfg.GetLogFormat(),
+	}).Info("application starting")
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthzHandler)
 
 	server := &http.Server{
-		Addr:              defaultAddr,
+		Addr:              cfg.GetServerAddr(),
 		Handler:           mux,
-		ReadHeaderTimeout: 3 * time.Second,
+		ReadHeaderTimeout: cfg.GetReadHeaderTimeout(),
 	}
 
 	serverErr := make(chan error, 1)
@@ -42,10 +51,10 @@ func Run(ctx context.Context) {
 	case <-ctx.Done():
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.GetShutdownTimeout())
 	defer cancel()
 
-	err := server.Shutdown(shutdownCtx)
+	err = server.Shutdown(shutdownCtx)
 	if err != nil {
 		logrus.WithError(err).Panic("shutdown http server")
 	}
