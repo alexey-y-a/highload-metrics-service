@@ -4,7 +4,7 @@
 *.dll
 *.so
 *.dylib
-/highload-users-service
+/highload-metrics-service
 bin/
 dist/
 
