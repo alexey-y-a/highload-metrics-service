@@ -48,3 +48,21 @@ flowchart LR
     Prom --> Grafana[Grafana]
     HPA[HPA: CPU 70%] -.-> Pod1
     HPA -.-> Pod2
+```
+
+## Быстрый старт
+
+```bash
+make run
+```
+
+## Статус
+
+Реализация ведётся по шагам.
+- Шаг 1: создан репозиторий и README.
+- Шаг 2: добавлены Go-модуль, Makefile, HTTP-сервер и `/healthz`.
+
+## Документация
+
+- `docs/` - архитектура, API, результаты нагрузочных тестов.
+- `deploy/` - Dockerfile, docker-compose и Kubernetes-манифесты.
