@@ -1,16 +1,26 @@
-.PHONY: help build run test fmt vet tidy
+# Цели, которые не являются файлами: Make выполняет их всегда.
+.PHONY: help build run serve test fmt vet lint tidy docker-up docker-down loadtest
 
 APP_NAME := highload-metrics-service
 CMD_PATH := ./cmd/api
+COMPOSE_FILE := deploy/docker-compose.yml
+
+# gci установлен в GOPATH/bin, которого может не быть в PATH.
+GCI := $(shell go env GOPATH)/bin/gci
 
 help:
 	@echo "Доступные команды:"
-	@echo "  make build - собрать бинарник в bin/"
-	@echo "  make run   - запустить сервис"
-	@echo "  make test  - запустить тесты с race detector"
-	@echo "  make fmt   - форматировать код"
-	@echo "  make vet   - проверить код"
-	@echo "  make tidy  - обновить go.mod и go.sum"
+	@echo "  make build       - собрать бинарник в bin/"
+	@echo "  make run         - запустить сервис из исходников"
+	@echo "  make serve       - собрать и запустить бинарник"
+	@echo "  make test        - запустить тесты с race detector"
+	@echo "  make fmt         - отформатировать код через gofumpt"
+	@echo "  make vet         - проверить код через go vet"
+	@echo "  make lint        - форматирование, импорты и golangci-lint"
+	@echo "  make tidy        - обновить go.mod и go.sum"
+	@echo "  make docker-up   - поднять стек в Docker (после step_011)"
+	@echo "  make docker-down - остановить стек (после step_011)"
+	@echo "  make loadtest    - прогнать нагрузочный тест (после step_016)"
 
 build:
 	mkdir -p bin
@@ -19,14 +29,30 @@ build:
 run:
 	go run $(CMD_PATH)
 
+serve: build
+	./bin/$(APP_NAME)
+
 test:
 	go test ./... -race -count=1
 
 fmt:
-	go fmt ./...
+	gofumpt -w .
 
 vet:
 	go vet ./...
 
+lint: tidy fmt
+	$(GCI) write . --skip-generated -s standard -s default
+	golangci-lint run --fix
+
 tidy:
 	go mod tidy
+
+docker-up:
+	docker compose -f $(COMPOSE_FILE) up -d --build
+
+docker-down:
+	docker compose -f $(COMPOSE_FILE) down
+
+loadtest:
+	docker compose -f $(COMPOSE_FILE) --profile loadtest run --rm loadtest
