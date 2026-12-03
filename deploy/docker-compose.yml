@@ -1,0 +1,47 @@
+name: highload-metrics-service
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: highload-metrics-service:local
+    container_name: highload-metrics-service
+    init: true
+    ports:
+      - "8080:8080"
+    environment:
+      SERVER_HOST: "0.0.0.0"
+      SERVER_PORT: "8080"
+      LOG_LEVEL: "info"
+      LOG_FORMAT: "json"
+      ANALYTICS_WORKERS: "4"
+      ANALYTICS_WINDOW_SIZE: "50"
+      ANALYTICS_Z_THRESHOLD: "2.0"
+      REDIS_ADDR: "redis:6379"
+      REDIS_PASSWORD: ""
+      REDIS_DB: "0"
+      CACHE_TTL: "5m"
+    depends_on:
+      redis:
+        condition: service_healthy
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: highload-metrics-service-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+      start_period: 5s
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

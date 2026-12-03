@@ -58,6 +58,16 @@ make run
 curl -s http://localhost:8080/metrics | grep analytics_
 ```
 
+## Docker
+
+```bash
+make docker-build
+docker images highload-metrics-service
+make docker-up
+curl http://localhost:8080/healthz
+make docker-down
+```
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
@@ -164,6 +174,7 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 8: добавлены метрики Prometheus и endpoint `/metrics`.
 - Шаг 9: добавлен Redis-кэш и endpoint `/api/v1/metrics/latest`.
 - Шаг 10: добавлен CLI оценки точности на синтетических данных.
+- Шаг 11: добавлены Dockerfile и docker-compose с Redis.
 
 ## Оценка качества
 
