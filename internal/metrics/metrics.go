@@ -82,6 +82,20 @@ var (
 		},
 		[]string{"device_id"},
 	)
+
+	CacheHitsTotal = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "cache_hits_total",
+			Help: "Total number of cache hits.",
+		},
+	)
+
+	CacheMissesTotal = promauto.NewCounter(
+		prometheus.CounterOpts{
+			Name: "cache_misses_total",
+			Help: "Total number of cache misses.",
+		},
+	)
 )
 
 func ObserveHTTPRequest(method, path string, status int, duration time.Duration) {
@@ -102,4 +116,12 @@ func ObserveSnapshot(snapshot analytics.Snapshot) {
 	if snapshot.Anomaly {
 		AnalyticsAnomaliesTotal.WithLabelValues(deviceID).Inc()
 	}
+}
+
+func ObserveCacheHit() {
+	CacheHitsTotal.Inc()
+}
+
+func ObserveCacheMiss() {
+	CacheMissesTotal.Inc()
 }
