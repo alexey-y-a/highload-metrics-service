@@ -39,3 +39,24 @@ func TestGetServerAddr(t *testing.T) {
 		})
 	}
 }
+
+func TestGetAnalyticsConfig(t *testing.T) {
+	cfg := &Config{
+		env: &envSetting{
+			AnalyticsWorkers:    4,
+			AnalyticsWindowSize: 50,
+			AnalyticsZThreshold: 2.0,
+		},
+	}
+
+	want := AnalyticsConfig{
+		Workers:    4,
+		WindowSize: 50,
+		ZThreshold: 2.0,
+	}
+
+	got := cfg.GetAnalyticsConfig()
+	if got != want {
+		t.Fatalf("GetAnalyticsConfig() = %+v, want %+v", got, want)
+	}
+}
