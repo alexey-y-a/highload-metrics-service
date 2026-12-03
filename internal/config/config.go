@@ -24,6 +24,13 @@ type AnalyticsConfig struct {
 	ZThreshold float64
 }
 
+type RedisConfig struct {
+	Addr     string
+	Password string
+	DB       int
+	TTL      time.Duration
+}
+
 type envSetting struct {
 	ServerHost string `env:"SERVER_HOST" env-default:"0.0.0.0"`
 	ServerPort int    `env:"SERVER_PORT" env-default:"8080"`
@@ -37,6 +44,11 @@ type envSetting struct {
 	AnalyticsWorkers    int     `env:"ANALYTICS_WORKERS" env-default:"4"`
 	AnalyticsWindowSize int     `env:"ANALYTICS_WINDOW_SIZE" env-default:"50"`
 	AnalyticsZThreshold float64 `env:"ANALYTICS_Z_THRESHOLD" env-default:"2.0"`
+
+	RedisAddr     string        `env:"REDIS_ADDR" env-default:"localhost:6379"`
+	RedisPassword string        `env:"REDIS_PASSWORD" env-default:""`
+	RedisDB       int           `env:"REDIS_DB" env-default:"0"`
+	CacheTTL      time.Duration `env:"CACHE_TTL" env-default:"5m"`
 }
 
 func Load() (*Config, error) {
@@ -87,5 +99,14 @@ func (c *Config) GetAnalyticsConfig() AnalyticsConfig {
 		Workers:    c.env.AnalyticsWorkers,
 		WindowSize: c.env.AnalyticsWindowSize,
 		ZThreshold: c.env.AnalyticsZThreshold,
+	}
+}
+
+func (c *Config) GetRedisConfig() RedisConfig {
+	return RedisConfig{
+		Addr:     c.env.RedisAddr,
+		Password: c.env.RedisPassword,
+		DB:       c.env.RedisDB,
+		TTL:      c.env.CacheTTL,
 	}
 }

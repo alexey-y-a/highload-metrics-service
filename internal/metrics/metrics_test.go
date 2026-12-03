@@ -69,3 +69,21 @@ func TestObserveSnapshot(t *testing.T) {
 		t.Fatalf("analytics_sample_count = %v, want %v", got, snapshot.Count)
 	}
 }
+
+func TestObserveCache(t *testing.T) {
+	beforeHit := testutil.ToFloat64(CacheHitsTotal)
+	beforeMiss := testutil.ToFloat64(CacheMissesTotal)
+
+	ObserveCacheHit()
+	ObserveCacheMiss()
+
+	afterHit := testutil.ToFloat64(CacheHitsTotal)
+	if afterHit != beforeHit+1 {
+		t.Fatalf("cache_hits_total = %v, want %v", afterHit, beforeHit+1)
+	}
+
+	afterMiss := testutil.ToFloat64(CacheMissesTotal)
+	if afterMiss != beforeMiss+1 {
+		t.Fatalf("cache_misses_total = %v, want %v", afterMiss, beforeMiss+1)
+	}
+}

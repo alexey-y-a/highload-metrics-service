@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/alexey-y-a/highload-metrics-service/internal/analytics"
+	"github.com/alexey-y-a/highload-metrics-service/internal/cache"
 	"github.com/alexey-y-a/highload-metrics-service/internal/domain"
 	appmetrics "github.com/alexey-y-a/highload-metrics-service/internal/metrics"
 	"github.com/sirupsen/logrus"
@@ -21,20 +22,23 @@ type Analyzer interface {
 }
 
 type Handler struct {
-	analyzer Analyzer
-	log      *logrus.Entry
+	analyzer      Analyzer
+	snapshotCache cache.Cache
+	log           *logrus.Entry
 }
 
-func New(analyzer Analyzer, log *logrus.Entry) *Handler {
+func New(analyzer Analyzer, snapshotCache cache.Cache, log *logrus.Entry) *Handler {
 	return &Handler{
-		analyzer: analyzer,
-		log:      log,
+		analyzer:      analyzer,
+		snapshotCache: snapshotCache,
+		log:           log,
 	}
 }
 
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/metrics", h.createMetric)
 	mux.HandleFunc("GET /analyze", h.analyze)
+	mux.HandleFunc("GET /api/v1/metrics/latest", h.latest)
 }
 
 type metricRequest struct {
@@ -76,6 +80,11 @@ func (h *Handler) createMetric(w http.ResponseWriter, r *http.Request) {
 
 	appmetrics.ObserveSnapshot(snapshot)
 
+	err = h.snapshotCache.SetSnapshot(r.Context(), snapshot)
+	if err != nil {
+		h.log.WithError(err).Warn("cache snapshot")
+	}
+
 	h.writeJSON(w, http.StatusCreated, snapshot)
 }
 
@@ -92,6 +101,43 @@ func (h *Handler) analyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	h.writeJSON(w, http.StatusOK, snapshot)
+}
+
+func (h *Handler) latest(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.URL.Query().Get("device_id")
+	if deviceID == "" {
+		h.writeError(w, http.StatusBadRequest, "device_id is required")
+		return
+	}
+
+	snapshot, hit, err := h.snapshotCache.GetSnapshot(r.Context(), deviceID)
+	if err != nil {
+		h.log.WithError(err).Warn("get snapshot from cache")
+	}
+
+	if hit {
+		appmetrics.ObserveCacheHit()
+		w.Header().Set("X-Cache", "HIT")
+		h.writeJSON(w, http.StatusOK, snapshot)
+		return
+	}
+
+	appmetrics.ObserveCacheMiss()
+
+	snapshot, ok := h.analyzer.Latest(deviceID)
+	if !ok {
+		w.Header().Set("X-Cache", "MISS")
+		h.writeError(w, http.StatusNotFound, "device not found")
+		return
+	}
+
+	err = h.snapshotCache.SetSnapshot(r.Context(), snapshot)
+	if err != nil {
+		h.log.WithError(err).Warn("set snapshot to cache")
+	}
+
+	w.Header().Set("X-Cache", "MISS")
 	h.writeJSON(w, http.StatusOK, snapshot)
 }
 

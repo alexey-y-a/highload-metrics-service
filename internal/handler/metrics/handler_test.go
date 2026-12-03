@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/alexey-y-a/highload-metrics-service/internal/analytics"
+	"github.com/alexey-y-a/highload-metrics-service/internal/cache"
 	"github.com/alexey-y-a/highload-metrics-service/internal/domain"
 	"github.com/sirupsen/logrus"
 )
@@ -36,8 +37,39 @@ func (s *stubAnalyzer) Latest(deviceID string) (analytics.Snapshot, bool) {
 	return s.latestFunc(deviceID)
 }
 
+type stubCache struct {
+	setFunc   func(ctx context.Context, snapshot analytics.Snapshot) error
+	getFunc   func(ctx context.Context, deviceID string) (analytics.Snapshot, bool, error)
+	closeFunc func() error
+}
+
+func (s *stubCache) SetSnapshot(ctx context.Context, snapshot analytics.Snapshot) error {
+	if s.setFunc == nil {
+		return nil
+	}
+
+	return s.setFunc(ctx, snapshot)
+}
+
+func (s *stubCache) GetSnapshot(ctx context.Context, deviceID string) (analytics.Snapshot, bool, error) {
+	if s.getFunc == nil {
+		return analytics.Snapshot{}, false, nil
+	}
+
+	return s.getFunc(ctx, deviceID)
+}
+
+func (s *stubCache) Close() error {
+	if s.closeFunc == nil {
+		return nil
+	}
+
+	return s.closeFunc()
+}
+
 func TestCreateMetricSuccess(t *testing.T) {
 	var captured domain.Metric
+	var cached analytics.Snapshot
 
 	stub := &stubAnalyzer{
 		analyzeFunc: func(_ context.Context, metric domain.Metric) (analytics.Snapshot, error) {
@@ -54,9 +86,16 @@ func TestCreateMetricSuccess(t *testing.T) {
 		},
 	}
 
-	handler := newTestHandler(t, stub)
+	cacheStub := &stubCache{
+		setFunc: func(_ context.Context, snapshot analytics.Snapshot) error {
+			cached = snapshot
+			return nil
+		},
+	}
 
-	body := `{"device_id":"sensor-1","timestamp":"2026-12-02T12:00:00Z","cpu":42.5,"rps":100}`
+	handler := newTestHandlerWithCache(t, stub, cacheStub)
+
+	body := `{"device_id":"sensor-1","timestamp":"2026-12-03T12:00:00Z","cpu":42.5,"rps":100}`
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/metrics", strings.NewReader(body))
 	rec := httptest.NewRecorder()
 
@@ -68,6 +107,10 @@ func TestCreateMetricSuccess(t *testing.T) {
 
 	if captured.DeviceID != "sensor-1" {
 		t.Fatalf("DeviceID = %q, want sensor-1", captured.DeviceID)
+	}
+
+	if cached.DeviceID != "sensor-1" {
+		t.Fatalf("cached DeviceID = %q, want sensor-1", cached.DeviceID)
 	}
 
 	var snapshot analytics.Snapshot
@@ -86,6 +129,32 @@ func TestCreateMetricSuccess(t *testing.T) {
 	}
 }
 
+func TestCreateMetricCacheError(t *testing.T) {
+	stub := &stubAnalyzer{
+		analyzeFunc: func(_ context.Context, metric domain.Metric) (analytics.Snapshot, error) {
+			return analytics.Snapshot{DeviceID: metric.DeviceID}, nil
+		},
+	}
+
+	cacheStub := &stubCache{
+		setFunc: func(_ context.Context, _ analytics.Snapshot) error {
+			return errors.New("cache is down")
+		},
+	}
+
+	handler := newTestHandlerWithCache(t, stub, cacheStub)
+
+	body := `{"device_id":"sensor-1","timestamp":"2026-12-03T12:00:00Z","cpu":42,"rps":100}`
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/metrics", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+
+	handler.createMetric(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusCreated)
+	}
+}
+
 func TestCreateMetricValidation(t *testing.T) {
 	tests := []struct {
 		name string
@@ -97,15 +166,15 @@ func TestCreateMetricValidation(t *testing.T) {
 		},
 		{
 			name: "empty device id",
-			body: `{"device_id":"","timestamp":"2026-12-02T12:00:00Z","cpu":42,"rps":100}`,
+			body: `{"device_id":"","timestamp":"2026-12-03T12:00:00Z","cpu":42,"rps":100}`,
 		},
 		{
 			name: "unknown field",
-			body: `{"device_id":"sensor-1","timestamp":"2026-12-02T12:00:00Z","cpu":42,"rps":100,"extra":1}`,
+			body: `{"device_id":"sensor-1","timestamp":"2026-12-03T12:00:00Z","cpu":42,"rps":100,"extra":1}`,
 		},
 		{
 			name: "cpu too high",
-			body: `{"device_id":"sensor-1","timestamp":"2026-12-02T12:00:00Z","cpu":101,"rps":100}`,
+			body: `{"device_id":"sensor-1","timestamp":"2026-12-03T12:00:00Z","cpu":101,"rps":100}`,
 		},
 	}
 
@@ -176,7 +245,7 @@ func TestCreateMetricAnalyzerErrors(t *testing.T) {
 
 			handler := newTestHandler(t, stub)
 
-			body := `{"device_id":"sensor-1","timestamp":"2026-12-02T12:00:00Z","cpu":42,"rps":100}`
+			body := `{"device_id":"sensor-1","timestamp":"2026-12-03T12:00:00Z","cpu":42,"rps":100}`
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/metrics", strings.NewReader(body))
 			rec := httptest.NewRecorder()
 
@@ -233,11 +302,150 @@ func TestAnalyze(t *testing.T) {
 	}
 }
 
+func TestLatestCacheHit(t *testing.T) {
+	want := analytics.Snapshot{DeviceID: "sensor-1", CPU: 42}
+
+	analyzerStub := &stubAnalyzer{
+		latestFunc: func(string) (analytics.Snapshot, bool) {
+			t.Fatal("analyzer should not be called on cache hit")
+			return analytics.Snapshot{}, false
+		},
+	}
+
+	cacheStub := &stubCache{
+		getFunc: func(_ context.Context, deviceID string) (analytics.Snapshot, bool, error) {
+			if deviceID != "sensor-1" {
+				t.Fatalf("deviceID = %q, want sensor-1", deviceID)
+			}
+
+			return want, true, nil
+		},
+	}
+
+	handler := newTestHandlerWithCache(t, analyzerStub, cacheStub)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/metrics/latest?device_id=sensor-1", nil)
+	rec := httptest.NewRecorder()
+
+	handler.latest(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	if got := rec.Header().Get("X-Cache"); got != "HIT" {
+		t.Fatalf("X-Cache = %q, want HIT", got)
+	}
+}
+
+func TestLatestCacheMiss(t *testing.T) {
+	want := analytics.Snapshot{DeviceID: "sensor-1", CPU: 42}
+	cached := false
+
+	analyzerStub := &stubAnalyzer{
+		latestFunc: func(deviceID string) (analytics.Snapshot, bool) {
+			return want, true
+		},
+	}
+
+	cacheStub := &stubCache{
+		getFunc: func(_ context.Context, _ string) (analytics.Snapshot, bool, error) {
+			return analytics.Snapshot{}, false, nil
+		},
+		setFunc: func(_ context.Context, snapshot analytics.Snapshot) error {
+			cached = true
+			return nil
+		},
+	}
+
+	handler := newTestHandlerWithCache(t, analyzerStub, cacheStub)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/metrics/latest?device_id=sensor-1", nil)
+	rec := httptest.NewRecorder()
+
+	handler.latest(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	if got := rec.Header().Get("X-Cache"); got != "MISS" {
+		t.Fatalf("X-Cache = %q, want MISS", got)
+	}
+
+	if !cached {
+		t.Fatal("snapshot was not written back to cache")
+	}
+}
+
+func TestLatestNotFound(t *testing.T) {
+	handler := newTestHandler(t, &stubAnalyzer{})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/metrics/latest?device_id=unknown", nil)
+	rec := httptest.NewRecorder()
+
+	handler.latest(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+	}
+}
+
+func TestLatestMissingDeviceID(t *testing.T) {
+	handler := newTestHandler(t, &stubAnalyzer{})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/metrics/latest", nil)
+	rec := httptest.NewRecorder()
+
+	handler.latest(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+	}
+}
+
+func TestLatestCacheErrorFallsBack(t *testing.T) {
+	want := analytics.Snapshot{DeviceID: "sensor-1", CPU: 42}
+
+	analyzerStub := &stubAnalyzer{
+		latestFunc: func(string) (analytics.Snapshot, bool) {
+			return want, true
+		},
+	}
+
+	cacheStub := &stubCache{
+		getFunc: func(_ context.Context, _ string) (analytics.Snapshot, bool, error) {
+			return analytics.Snapshot{}, false, errors.New("cache is down")
+		},
+	}
+
+	handler := newTestHandlerWithCache(t, analyzerStub, cacheStub)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/metrics/latest?device_id=sensor-1", nil)
+	rec := httptest.NewRecorder()
+
+	handler.latest(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+
+	if got := rec.Header().Get("X-Cache"); got != "MISS" {
+		t.Fatalf("X-Cache = %q, want MISS", got)
+	}
+}
+
 func newTestHandler(t *testing.T, analyzer Analyzer) *Handler {
+	t.Helper()
+
+	return newTestHandlerWithCache(t, analyzer, &stubCache{})
+}
+
+func newTestHandlerWithCache(t *testing.T, analyzer Analyzer, snapshotCache cache.Cache) *Handler {
 	t.Helper()
 
 	log := logrus.New()
 	log.SetOutput(io.Discard)
 
-	return New(analyzer, logrus.NewEntry(log))
+	return New(analyzer, snapshotCache, logrus.NewEntry(log))
 }

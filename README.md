@@ -71,6 +71,10 @@ curl -s http://localhost:8080/metrics | grep analytics_
 | `ANALYTICS_WORKERS` | `4` | число шардов analyzer |
 | `ANALYTICS_WINDOW_SIZE` | `50` | размер окна |
 | `ANALYTICS_Z_THRESHOLD` | `2.0` | порог аномалии в сигмах |
+| `REDIS_ADDR` | `localhost:6379` | адрес Redis |
+| `REDIS_PASSWORD` | пусто | пароль Redis |
+| `REDIS_DB` | `0` | номер базы Redis |
+| `CACHE_TTL` | `5m` | TTL Snapshot в кэше |
 
 Файл `.env` не обязателен. В Kubernetes значения приходят из ConfigMap и Secret.
 
@@ -108,6 +112,7 @@ curl -s http://localhost:8080/metrics | grep analytics_
 | GET | `/analyze?device_id=...` | последний результат анализа |
 | GET | `/healthz` | проверка живости |
 | GET | `/metrics` | метрики Prometheus |
+| GET | `/api/v1/metrics/latest?device_id=...` | последний Snapshot из Redis или памяти |
 
 Пример:
 
@@ -135,6 +140,17 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 
 Пути нормализуются: `/api/v1/metrics`, `/api/v1/metrics/latest`, `/analyze`, `/healthz`, `/metrics`. Остальные помечаются как `unknown`, чтобы не раздувать кардинальность.
 
+## Кэширование
+
+Последний `Snapshot` хранится в Redis по ключу `snapshot:<device_id>` с TTL из `CACHE_TTL`.
+
+`GET /api/v1/metrics/latest`:
+
+- сначала читает Redis;
+- при попадании возвращает `X-Cache: HIT`;
+- при промахе берёт Snapshot из analyzer, записывает его в Redis и возвращает `X-Cache: MISS`;
+- если Redis недоступен, используется Noop-кэш и сервис продолжает работать.
+
 ## Статус
 
 Реализация ведётся по шагам.
@@ -146,6 +162,7 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 6: добавлен шардированный analyzer на goroutines и channels.
 - Шаг 7: добавлены HTTP-хендлеры, middleware, request ID, логирование и recover.
 - Шаг 8: добавлены метрики Prometheus и endpoint `/metrics`.
+- Шаг 9: добавлен Redis-кэш и endpoint `/api/v1/metrics/latest`.
 
 ## Документация
 

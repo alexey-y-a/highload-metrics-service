@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/alexey-y-a/highload-metrics-service/internal/analytics"
+	"github.com/alexey-y-a/highload-metrics-service/internal/cache"
 	"github.com/alexey-y-a/highload-metrics-service/internal/config"
 	metricshandler "github.com/alexey-y-a/highload-metrics-service/internal/handler/metrics"
 	"github.com/alexey-y-a/highload-metrics-service/internal/logger"
@@ -31,6 +32,31 @@ func Run(ctx context.Context) {
 	}
 	defer analyzer.Close()
 
+	redisCfg := cfg.GetRedisConfig()
+
+	var snapshotCache cache.Cache
+
+	redisCache, err := cache.NewRedis(ctx, cache.RedisConfig{
+		Addr:     redisCfg.Addr,
+		Password: redisCfg.Password,
+		DB:       redisCfg.DB,
+		TTL:      redisCfg.TTL,
+	})
+	if err != nil {
+		log.WithError(err).Warn("redis cache disabled")
+		snapshotCache = cache.NewNoop()
+	} else {
+		defer func() {
+			closeErr := redisCache.Close()
+			if closeErr != nil {
+				log.WithError(closeErr).Warn("close redis cache")
+			}
+		}()
+
+		snapshotCache = redisCache
+		log.WithField("addr", redisCfg.Addr).Info("redis cache enabled")
+	}
+
 	log.WithFields(logger.Fields{
 		"addr":        cfg.GetServerAddr(),
 		"log_level":   cfg.GetLogLevel(),
@@ -44,7 +70,7 @@ func Run(ctx context.Context) {
 	mux.HandleFunc("GET /healthz", healthzHandler)
 	mux.Handle("GET /metrics", promhttp.Handler())
 
-	metricsHandler := metricshandler.New(analyzer, log)
+	metricsHandler := metricshandler.New(analyzer, snapshotCache, log)
 	metricsHandler.RegisterRoutes(mux)
 
 	handler := middleware.Chain(

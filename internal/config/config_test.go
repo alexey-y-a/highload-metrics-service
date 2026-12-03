@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestGetServerAddr(t *testing.T) {
 	tests := []struct {
@@ -58,5 +61,28 @@ func TestGetAnalyticsConfig(t *testing.T) {
 	got := cfg.GetAnalyticsConfig()
 	if got != want {
 		t.Fatalf("GetAnalyticsConfig() = %+v, want %+v", got, want)
+	}
+}
+
+func TestGetRedisConfig(t *testing.T) {
+	cfg := &Config{
+		env: &envSetting{
+			RedisAddr:     "localhost:6379",
+			RedisPassword: "secret",
+			RedisDB:       1,
+			CacheTTL:      5 * time.Minute,
+		},
+	}
+
+	want := RedisConfig{
+		Addr:     "localhost:6379",
+		Password: "secret",
+		DB:       1,
+		TTL:      5 * time.Minute,
+	}
+
+	got := cfg.GetRedisConfig()
+	if got != want {
+		t.Fatalf("GetRedisConfig() = %+v, want %+v", got, want)
 	}
 }
