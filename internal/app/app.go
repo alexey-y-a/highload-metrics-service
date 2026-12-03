@@ -11,6 +11,7 @@ import (
 	metricshandler "github.com/alexey-y-a/highload-metrics-service/internal/handler/metrics"
 	"github.com/alexey-y-a/highload-metrics-service/internal/logger"
 	"github.com/alexey-y-a/highload-metrics-service/internal/middleware"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/sirupsen/logrus"
 )
 
@@ -41,6 +42,7 @@ func Run(ctx context.Context) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", healthzHandler)
+	mux.Handle("GET /metrics", promhttp.Handler())
 
 	metricsHandler := metricshandler.New(analyzer, log)
 	metricsHandler.RegisterRoutes(mux)
@@ -49,6 +51,7 @@ func Run(ctx context.Context) {
 		mux,
 		middleware.RequestID(),
 		middleware.Logging(log),
+		middleware.Metrics(),
 		middleware.Recover(log),
 	)
 

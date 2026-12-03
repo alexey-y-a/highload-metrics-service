@@ -54,6 +54,8 @@ flowchart LR
 
 ```bash
 make run
+
+curl -s http://localhost:8080/metrics | grep analytics_
 ```
 
 ## Переменные окружения
@@ -105,6 +107,7 @@ make run
 | POST | `/api/v1/metrics` | приём метрики и расчёт статистики |
 | GET | `/analyze?device_id=...` | последний результат анализа |
 | GET | `/healthz` | проверка живости |
+| GET | `/metrics` | метрики Prometheus |
 
 Пример:
 
@@ -116,6 +119,22 @@ curl -X POST http://localhost:8080/api/v1/metrics \
 curl 'http://localhost:8080/analyze?device_id=sensor-1'
 ```
 
+## Метрики
+
+`GET /metrics` отдаёт:
+
+- `http_requests_total{method,path,status}`;
+- `http_request_duration_seconds{method,path}`;
+- `metrics_ingested_total{device_id}`;
+- `analytics_anomalies_total{device_id}`;
+- `analytics_rolling_average{device_id}`;
+- `analytics_stddev{device_id}`;
+- `analytics_zscore{device_id}`;
+- `analytics_window_size{device_id}`;
+- `analytics_sample_count{device_id}`.
+
+Пути нормализуются: `/api/v1/metrics`, `/api/v1/metrics/latest`, `/analyze`, `/healthz`, `/metrics`. Остальные помечаются как `unknown`, чтобы не раздувать кардинальность.
+
 ## Статус
 
 Реализация ведётся по шагам.
@@ -126,6 +145,7 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 5: добавлено скользящее окно, rolling average и z-score.
 - Шаг 6: добавлен шардированный analyzer на goroutines и channels.
 - Шаг 7: добавлены HTTP-хендлеры, middleware, request ID, логирование и recover.
+- Шаг 8: добавлены метрики Prometheus и endpoint `/metrics`.
 
 ## Документация
 
