@@ -68,6 +68,17 @@ curl http://localhost:8080/healthz
 make docker-down
 ```
 
+## Kubernetes
+
+```bash
+make k8s-render >/tmp/metrics-k8s.yaml
+kubectl apply -k deploy/k8s
+kubectl get pods -n metrics
+kubectl get svc -n metrics
+kubectl get hpa -n metrics
+kubectl get ingress -n metrics
+```
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
@@ -175,6 +186,7 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 9: добавлен Redis-кэш и endpoint `/api/v1/metrics/latest`.
 - Шаг 10: добавлен CLI оценки точности на синтетических данных.
 - Шаг 11: добавлены Dockerfile и docker-compose с Redis.
+- Шаг 12: добавлены Kubernetes-манифесты: Deployment, Service, Redis, HPA и Ingress.
 
 ## Оценка качества
 
