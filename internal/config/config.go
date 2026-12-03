@@ -18,6 +18,12 @@ type Config struct {
 	env *envSetting
 }
 
+type AnalyticsConfig struct {
+	Workers    int
+	WindowSize int
+	ZThreshold float64
+}
+
 type envSetting struct {
 	ServerHost string `env:"SERVER_HOST" env-default:"0.0.0.0"`
 	ServerPort int    `env:"SERVER_PORT" env-default:"8080"`
@@ -27,6 +33,10 @@ type envSetting struct {
 
 	ShutdownTimeout   time.Duration `env:"SHUTDOWN_TIMEOUT" env-default:"10s"`
 	ReadHeaderTimeout time.Duration `env:"READ_HEADER_TIMEOUT" env-default:"3s"`
+
+	AnalyticsWorkers    int     `env:"ANALYTICS_WORKERS" env-default:"4"`
+	AnalyticsWindowSize int     `env:"ANALYTICS_WINDOW_SIZE" env-default:"50"`
+	AnalyticsZThreshold float64 `env:"ANALYTICS_Z_THRESHOLD" env-default:"2.0"`
 }
 
 func Load() (*Config, error) {
@@ -70,4 +80,12 @@ func (c *Config) GetShutdownTimeout() time.Duration {
 
 func (c *Config) GetReadHeaderTimeout() time.Duration {
 	return c.env.ReadHeaderTimeout
+}
+
+func (c *Config) GetAnalyticsConfig() AnalyticsConfig {
+	return AnalyticsConfig{
+		Workers:    c.env.AnalyticsWorkers,
+		WindowSize: c.env.AnalyticsWindowSize,
+		ZThreshold: c.env.AnalyticsZThreshold,
+	}
 }

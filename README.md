@@ -66,6 +66,9 @@ make run
 | `SHUTDOWN_TIMEOUT` | `10s` | таймаут graceful shutdown |
 | `LOG_LEVEL` | `info` | уровень logrus |
 | `LOG_FORMAT` | `text` | формат логов: `text` или `json` |
+| `ANALYTICS_WORKERS` | `4` | число шардов analyzer |
+| `ANALYTICS_WINDOW_SIZE` | `50` | размер окна |
+| `ANALYTICS_Z_THRESHOLD` | `2.0` | порог аномалии в сигмах |
 
 Файл `.env` не обязателен. В Kubernetes значения приходят из ConfigMap и Secret.
 
@@ -95,6 +98,24 @@ make run
 
 Метрики шардируются по `device_id` между N горутинами. Каждый шард владеет окнами своих устройств, поэтому мьютексы на окна не нужны. Последний `Snapshot` хранится в `sync.Map` и будет отдаваться через `/analyze`.
 
+## API
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/api/v1/metrics` | приём метрики и расчёт статистики |
+| GET | `/analyze?device_id=...` | последний результат анализа |
+| GET | `/healthz` | проверка живости |
+
+Пример:
+
+```bash
+curl -X POST http://localhost:8080/api/v1/metrics \
+  -H 'Content-Type: application/json' \
+  -d '{"device_id":"sensor-1","timestamp":"2026-12-02T12:00:00Z","cpu":42,"rps":100}'
+
+curl 'http://localhost:8080/analyze?device_id=sensor-1'
+```
+
 ## Статус
 
 Реализация ведётся по шагам.
@@ -104,6 +125,7 @@ make run
 - Шаг 4: добавлены доменная модель Metric, валидация и линтер.
 - Шаг 5: добавлено скользящее окно, rolling average и z-score.
 - Шаг 6: добавлен шардированный analyzer на goroutines и channels.
+- Шаг 7: добавлены HTTP-хендлеры, middleware, request ID, логирование и recover.
 
 ## Документация
 
