@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: metrics-service-config
+  namespace: metrics
+data:
+  SERVER_HOST: "0.0.0.0"
+  SERVER_PORT: "8080"
+  LOG_LEVEL: "info"
+  LOG_FORMAT: "json"
+  ANALYTICS_WORKERS: "4"
+  ANALYTICS_WINDOW_SIZE: "50"
+  ANALYTICS_Z_THRESHOLD: "2.0"
+  REDIS_ADDR: "redis:6379"
+  REDIS_PASSWORD: ""
+  REDIS_DB: "0"
+  CACHE_TTL: "5m"
+  READ_HEADER_TIMEOUT: "3s"
+  SHUTDOWN_TIMEOUT: "10s"
