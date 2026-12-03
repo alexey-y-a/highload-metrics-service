@@ -107,6 +107,13 @@ kubectl get hpa -n metrics
 kubectl get ingress -n metrics
 ```
 
+## Мониторинг
+
+```bash
+make monitoring-install
+kubectl get pods -n monitoring
+```
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
@@ -215,6 +222,8 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 10: добавлен CLI оценки точности на синтетических данных.
 - Шаг 11: добавлены Dockerfile и docker-compose с Redis.
 - Шаг 12: добавлены Kubernetes-манифесты: Deployment, Service, Redis, HPA и Ingress.
+- Шаг 13: добавлен локальный Kind-кластер и initContainer wait-for-redis.
+- Шаг 14: добавлены Prometheus, Grafana и три дашборда.
 
 ## Оценка качества
 

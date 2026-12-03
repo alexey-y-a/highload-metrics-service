@@ -1,10 +1,11 @@
 # Цели, которые не являются файлами: Make выполняет их всегда.
-.PHONY: help build run serve test fmt vet lint tidy evaluate docker-build docker-up docker-down k8s-render k8s-dry-run k8s-apply k8s-delete loadtest
+.PHONY: help build run serve test fmt vet lint tidy evaluate docker-build docker-up docker-down k8s-render k8s-dry-run k8s-apply k8s-delete monitoring-install monitoring-delete loadtest
 
 APP_NAME := highload-metrics-service
 CMD_PATH := ./cmd/api
 COMPOSE_FILE := deploy/docker-compose.yml
 K8S_DIR := deploy/k8s
+MONITORING_NAMESPACE := monitoring
 
 # gci установлен в GOPATH/bin, которого может не быть в PATH.
 GCI := $(shell go env GOPATH)/bin/gci
@@ -30,6 +31,8 @@ help:
 	@echo "  make k8s-dry-run - проверить Kubernetes-манифесты"
 	@echo "  make k8s-apply   - применить манифесты в кластере"
 	@echo "  make k8s-delete  - удалить ресурсы из кластера"
+	@echo "  make monitoring-install - установить Prometheus и Grafana"
+	@echo "  make monitoring-delete  - удалить monitoring stack"
 
 build:
 	mkdir -p bin
@@ -80,6 +83,20 @@ k8s-apply:
 
 k8s-delete:
 	kubectl delete -k $(K8S_DIR)
+
+monitoring-install:
+	helm repo add prometheus-community https://prometheus-community.github.io/helm-charts || true
+	helm repo add grafana https://grafana.github.io/helm-charts || true
+	helm repo update prometheus-community grafana
+	kubectl create namespace $(MONITORING_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
+	kubectl create configmap grafana-dashboards -n $(MONITORING_NAMESPACE) --from-file=deploy/monitoring/dashboards/ --dry-run=client -o yaml | kubectl apply -f -
+	helm upgrade --install prometheus prometheus-community/prometheus --version 31.0.2 -n $(MONITORING_NAMESPACE) -f deploy/monitoring/prometheus-values.yaml --wait --timeout 5m
+	helm upgrade --install grafana grafana/grafana --version 10.5.15 -n $(MONITORING_NAMESPACE) -f deploy/monitoring/grafana-values.yaml --wait --timeout 5m
+
+monitoring-delete:
+	helm uninstall grafana -n $(MONITORING_NAMESPACE) || true
+	helm uninstall prometheus -n $(MONITORING_NAMESPACE) || true
+	kubectl delete namespace $(MONITORING_NAMESPACE) --ignore-not-found
 
 loadtest:
 	docker compose -f $(COMPOSE_FILE) --profile loadtest run --rm loadtest
