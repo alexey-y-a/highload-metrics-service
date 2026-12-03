@@ -163,6 +163,13 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 7: добавлены HTTP-хендлеры, middleware, request ID, логирование и recover.
 - Шаг 8: добавлены метрики Prometheus и endpoint `/metrics`.
 - Шаг 9: добавлен Redis-кэш и endpoint `/api/v1/metrics/latest`.
+- Шаг 10: добавлен CLI оценки точности на синтетических данных.
+
+## Оценка качества
+
+```bash
+make evaluate
+```
 
 ## Документация
 
