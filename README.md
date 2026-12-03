@@ -79,6 +79,34 @@ kubectl get hpa -n metrics
 kubectl get ingress -n metrics
 ```
 
+## Локальный Kind-кластер
+
+```bash
+kind create cluster --name metrics --config kind-config.yaml
+kubectl config use-context kind-metrics
+
+kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.11.3/deploy/static/provider/kind/deploy.yaml
+kubectl wait --namespace ingress-nginx --for=condition=ready pod \
+  --selector=app.kubernetes.io/component=controller --timeout=240s
+
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+kubectl patch deployment metrics-server -n kube-system --type='json' \
+  -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]'
+kubectl wait --namespace kube-system --for=condition=ready pod \
+  --selector=k8s-app=metrics-server --timeout=180s
+
+kind load docker-image highload-metrics-service:local --name metrics
+kubectl apply -k deploy/k8s
+
+kubectl wait -n metrics --for=condition=ready pod -l app=redis --timeout=180s
+kubectl wait -n metrics --for=condition=ready pod -l app=metrics-service --timeout=180s
+
+kubectl get pods -n metrics -o wide
+kubectl get svc -n metrics
+kubectl get hpa -n metrics
+kubectl get ingress -n metrics
+```
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
