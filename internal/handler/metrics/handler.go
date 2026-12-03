@@ -9,6 +9,7 @@ import (
 
 	"github.com/alexey-y-a/highload-metrics-service/internal/analytics"
 	"github.com/alexey-y-a/highload-metrics-service/internal/domain"
+	appmetrics "github.com/alexey-y-a/highload-metrics-service/internal/metrics"
 	"github.com/sirupsen/logrus"
 )
 
@@ -72,6 +73,8 @@ func (h *Handler) createMetric(w http.ResponseWriter, r *http.Request) {
 		h.handleAnalyzeError(w, err)
 		return
 	}
+
+	appmetrics.ObserveSnapshot(snapshot)
 
 	h.writeJSON(w, http.StatusCreated, snapshot)
 }
