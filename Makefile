@@ -1,5 +1,5 @@
 # Цели, которые не являются файлами: Make выполняет их всегда.
-.PHONY: help build run serve test fmt vet lint tidy docker-up docker-down loadtest
+.PHONY: help build run serve test fmt vet lint tidy evaluate docker-up docker-down loadtest
 
 APP_NAME := highload-metrics-service
 CMD_PATH := ./cmd/api
@@ -21,6 +21,7 @@ help:
 	@echo "  make docker-up   - поднять стек в Docker (после step_011)"
 	@echo "  make docker-down - остановить стек (после step_011)"
 	@echo "  make loadtest    - прогнать нагрузочный тест (после step_016)"
+	@echo "  make evaluate    - оценить точность на синтетике"
 
 build:
 	mkdir -p bin
@@ -47,6 +48,9 @@ lint: tidy fmt
 
 tidy:
 	go mod tidy
+
+evaluate:
+	go run ./cmd/evaluate
 
 docker-up:
 	docker compose -f $(COMPOSE_FILE) up -d --build
