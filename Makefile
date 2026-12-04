@@ -1,14 +1,17 @@
 # Цели, которые не являются файлами: Make выполняет их всегда.
-.PHONY: help build run serve test fmt vet lint ci tidy evaluate docker-build docker-up docker-down k8s-render k8s-dry-run k8s-apply k8s-delete monitoring-install monitoring-delete loadtest
+.PHONY: help build run serve test fmt vet lint ci tidy evaluate pprof redis-install redis-delete docker-build docker-up docker-down k8s-render k8s-dry-run k8s-apply k8s-delete monitoring-install monitoring-delete loadtest
 
 APP_NAME := highload-metrics-service
 CMD_PATH := ./cmd/api
 COMPOSE_FILE := deploy/docker-compose.yml
 K8S_DIR := deploy/k8s
+APP_NAMESPACE := metrics
 MONITORING_NAMESPACE := monitoring
+REDIS_CHART := deploy/redis/redis-20.8.0.tgz
+REDIS_VALUES := deploy/redis/values.yaml
 LOADTEST_BASE_URL ?= http://host.docker.internal:8080
-LOADTEST_RATE ?= 1500
-LOADTEST_DURATION ?= 3m
+LOADTEST_RATE ?= 500
+LOADTEST_DURATION ?= 5m
 
 # gci установлен в GOPATH/bin, которого может не быть в PATH.
 GCI := $(shell go env GOPATH)/bin/gci
@@ -27,12 +30,15 @@ help:
 	@echo "  make docker-up   - поднять стек в Docker"
 	@echo "  make docker-down - остановить стек"
 	@echo "  make loadtest    - прогнать нагрузочный тест k6"
+	@echo "  make pprof       - снять CPU-профиль через pprof"
 	@echo "  make evaluate    - оценить точность на синтетике"
 	@echo "  make ci          - lint, тесты и сборка"
 	@echo "  make k8s-render  - отрендерить Kubernetes-манифесты"
 	@echo "  make k8s-dry-run - проверить Kubernetes-манифесты"
 	@echo "  make k8s-apply   - применить манифесты в кластере"
 	@echo "  make k8s-delete  - удалить ресурсы из кластера"
+	@echo "  make redis-install - установить Redis Helm-чартом"
+	@echo "  make redis-delete  - удалить Redis Helm-релиз"
 	@echo "  make monitoring-install - установить Prometheus и Grafana"
 	@echo "  make monitoring-delete  - удалить monitoring stack"
 
@@ -67,6 +73,9 @@ tidy:
 evaluate:
 	go run ./cmd/evaluate
 
+pprof:
+	go tool pprof 'http://localhost:8080/debug/pprof/profile?seconds=30'
+
 docker-build:
 	docker build -t $(APP_NAME):local .
 
@@ -82,11 +91,18 @@ k8s-render:
 k8s-dry-run:
 	kubectl apply -k $(K8S_DIR) --dry-run=client
 
-k8s-apply:
+k8s-apply: redis-install
 	kubectl apply -k $(K8S_DIR)
 
-k8s-delete:
+k8s-delete: redis-delete
 	kubectl delete -k $(K8S_DIR)
+
+redis-install:
+	kubectl create namespace $(APP_NAMESPACE) --dry-run=client -o yaml | kubectl apply -f -
+	helm upgrade --install redis $(REDIS_CHART) -n $(APP_NAMESPACE) -f $(REDIS_VALUES) --wait --timeout 5m
+
+redis-delete:
+	helm uninstall redis -n $(APP_NAMESPACE) || true
 
 monitoring-install:
 	helm repo add prometheus-community https://prometheus-community.github.io/helm-charts || true

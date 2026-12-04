@@ -81,6 +81,7 @@ jobs:
           helm repo update
           helm template prometheus prometheus-community/prometheus --version 31.0.2 -n monitoring -f deploy/monitoring/prometheus-values.yaml > /dev/null
           helm template grafana grafana/grafana --version 10.5.15 -n monitoring -f deploy/monitoring/grafana-values.yaml > /dev/null
+          helm template redis deploy/redis/redis-20.8.0.tgz -n metrics -f deploy/redis/values.yaml > /dev/null
 
   docker:
     name: Docker image

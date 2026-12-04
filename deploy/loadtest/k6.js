@@ -3,8 +3,8 @@ import { check } from 'k6';
 
 // Адрес сервиса. По умолчанию k6 в Docker ходит на хост через host.docker.internal.
 const BASE_URL = __ENV.BASE_URL || 'http://host.docker.internal:8080';
-const RATE = Number(__ENV.RATE || 1500);
-const DURATION = __ENV.DURATION || '3m';
+const RATE = Number(__ENV.RATE || 500);
+const DURATION = __ENV.DURATION || '5m';
 const DEVICES = Number(__ENV.DEVICES || 20);
 
 export const options = {

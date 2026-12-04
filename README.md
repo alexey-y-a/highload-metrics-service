@@ -73,6 +73,7 @@ make docker-down
 
 ```bash
 make k8s-render >/tmp/metrics-k8s.yaml
+make redis-install
 kubectl apply -k deploy/k8s
 kubectl get pods -n metrics
 kubectl get svc -n metrics
@@ -97,9 +98,10 @@ kubectl wait --namespace kube-system --for=condition=ready pod \
   --selector=k8s-app=metrics-server --timeout=180s
 
 kind load docker-image highload-metrics-service:local --name metrics
+make redis-install
 kubectl apply -k deploy/k8s
 
-kubectl wait -n metrics --for=condition=ready pod -l app=redis --timeout=180s
+kubectl wait -n metrics --for=condition=ready pod -l app.kubernetes.io/name=redis --timeout=180s
 kubectl wait -n metrics --for=condition=ready pod -l app=metrics-service --timeout=180s
 
 kubectl get pods -n metrics -o wide
@@ -162,16 +164,16 @@ make loadtest
 | Переменная | По умолчанию | Назначение |
 |---|---|---|
 | `LOADTEST_BASE_URL` | `http://host.docker.internal:8080` | адрес Ingress |
-| `LOADTEST_RATE` | `1500` | запросов в секунду |
-| `LOADTEST_DURATION` | `3m` | длительность теста |
+| `LOADTEST_RATE` | `500` | запросов в секунду |
+| `LOADTEST_DURATION` | `5m` | длительность теста |
 
 Пример:
 
 ```bash
-make loadtest LOADTEST_RATE=800 LOADTEST_DURATION=5m
+make loadtest LOADTEST_RATE=1500 LOADTEST_DURATION=3m
 ```
 
-HPA: min 2, max 4, целевая загрузка CPU 70%. Во время теста HPA масштабирует `metrics-service`:
+HPA: min 2, max 5, целевая загрузка CPU 70%. Во время теста HPA масштабирует `metrics-service`:
 
 ```bash
 kubectl get hpa -n metrics -w
@@ -271,6 +273,8 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - при промахе берёт Snapshot из analyzer, записывает его в Redis и возвращает `X-Cache: MISS`;
 - если Redis недоступен, используется Noop-кэш и сервис продолжает работать.
 
+Redis устанавливается Helm-чартом `bitnami/redis` 20.8.0 из локального архива `deploy/redis/redis-20.8.0.tgz`. Используется standalone-режим, без пароля, с `--maxmemory 128mb` и `--maxmemory-policy allkeys-lru`.
+
 ## Статус
 
 Реализация ведётся по шагам.
@@ -290,6 +294,7 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 14: добавлены Prometheus, Grafana и три дашборда.
 - Шаг 15: включён Alertmanager, добавлено правило HighAnomalyRate и нагрузочный тест k6.
 - Шаг 16: добавлен GitHub Actions CI и финальная полировка.
+- Шаг 17: HPA max 5, Redis Helm-чарт, pprof, eviction policy и нагрузка 500 RPS 5 минут.
 
 ## Оценка качества
 
@@ -310,6 +315,18 @@ Workflow `.github/workflows/ci.yml` запускается на push в `main` �
 - `lint` - `golangci-lint`;
 - `manifests` - `kubectl kustomize` и `helm template` для Prometheus и Grafana;
 - `docker` - сборка Docker-образа без push.
+
+## Профилирование
+
+Сервис публикует стандартные pprof-эндпоинты:
+
+```bash
+curl -s http://localhost:8080/debug/pprof/
+curl -s -o cpu.pprof 'http://localhost:8080/debug/pprof/profile?seconds=30'
+go tool pprof -top cpu.pprof
+```
+
+Эндпоинты доступны внутри кластера и через port-forward. Ingress их не публикует.
 
 ## Проверки
 

@@ -1,0 +1,34 @@
+global:
+  security:
+    allowInsecureImages: true
+
+architecture: standalone
+
+auth:
+  enabled: false
+
+fullnameOverride: redis
+
+image:
+  registry: docker.io
+  repository: bitnamilegacy/redis
+  tag: 7.4.2
+  pullPolicy: IfNotPresent
+
+master:
+  persistence:
+    enabled: false
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+  extraFlags:
+    - "--maxmemory 128mb"
+    - "--maxmemory-policy allkeys-lru"
+
+commonConfiguration: |-
+  appendonly no
+  save ""

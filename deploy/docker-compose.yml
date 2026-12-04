@@ -51,8 +51,8 @@ services:
     profiles: ["loadtest"]
     environment:
       BASE_URL: "${BASE_URL:-http://host.docker.internal:8080}"
-      RATE: "${RATE:-1500}"
-      DURATION: "${DURATION:-3m}"
+      RATE: "${RATE:-500}"
+      DURATION: "${DURATION:-5m}"
       DEVICES: "${DEVICES:-20}"
     volumes:
       - ./loadtest:/scripts:ro
