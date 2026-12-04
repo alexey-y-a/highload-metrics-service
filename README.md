@@ -1,5 +1,7 @@
 # Highload Metrics Service
 
+[![CI](https://github.com/alexey-y-a/highload-metrics-service/actions/workflows/ci.yml/badge.svg)](https://github.com/alexey-y-a/highload-metrics-service/actions/workflows/ci.yml)
+
 Высоконагруженный сервис на Go для приёма и статистического анализа потоковых метрик IoT-устройств.
 
 ## Что делает сервис
@@ -16,13 +18,13 @@ Kafka не используется: достаточно HTTP-приёма и R
 
 ## Стек
 
-- Go 1.22+
+- Go 1.27
 - Redis 7
 - Prometheus, Grafana, Alertmanager
 - Docker, Kubernetes (Kind/Minikube), NGINX Ingress, HPA
 - logrus, prometheus/client_golang, go-redis
 
-## Планируемые эндпоинты
+## Эндпоинты
 
 | Метод | Путь | Назначение |
 |---|---|---|
@@ -31,7 +33,6 @@ Kafka не используется: достаточно HTTP-приёма и R
 | GET | `/api/v1/metrics/latest?device_id=...` | последняя метрика из Redis или памяти |
 | GET | `/metrics` | метрики Prometheus |
 | GET | `/healthz` | проверка живости |
-| GET | `/readyz` | проверка готовности |
 
 ## Архитектура
 
@@ -288,6 +289,7 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 13: добавлен локальный Kind-кластер и initContainer wait-for-redis.
 - Шаг 14: добавлены Prometheus, Grafana и три дашборда.
 - Шаг 15: включён Alertmanager, добавлено правило HighAnomalyRate и нагрузочный тест k6.
+- Шаг 16: добавлен GitHub Actions CI и финальная полировка.
 
 ## Оценка качества
 
@@ -297,8 +299,17 @@ make evaluate
 
 ## Документация
 
-- `docs/` - архитектура, API, результаты нагрузочных тестов.
-- `deploy/` - Dockerfile, docker-compose и Kubernetes-манифесты.
+- `deploy/` - Dockerfile, docker-compose, Kubernetes-манифесты и мониторинг.
+- `.github/workflows/ci.yml` - GitHub Actions CI.
+
+## CI
+
+Workflow `.github/workflows/ci.yml` запускается на push в `main` и `step_*`, на pull request и на теги `v*`.
+
+- `test` - `go test ./... -race -count=1` и `go build ./...`;
+- `lint` - `golangci-lint`;
+- `manifests` - `kubectl kustomize` и `helm template` для Prometheus и Grafana;
+- `docker` - сборка Docker-образа без push.
 
 ## Проверки
 
