@@ -1,5 +1,5 @@
 # Цели, которые не являются файлами: Make выполняет их всегда.
-.PHONY: help build run serve test fmt vet lint tidy evaluate docker-build docker-up docker-down k8s-render k8s-dry-run k8s-apply k8s-delete monitoring-install monitoring-delete loadtest
+.PHONY: help build run serve test fmt vet lint ci tidy evaluate docker-build docker-up docker-down k8s-render k8s-dry-run k8s-apply k8s-delete monitoring-install monitoring-delete loadtest
 
 APP_NAME := highload-metrics-service
 CMD_PATH := ./cmd/api
@@ -23,13 +23,12 @@ help:
 	@echo "  make vet         - проверить код через go vet"
 	@echo "  make lint        - форматирование, импорты и golangci-lint"
 	@echo "  make tidy        - обновить go.mod и go.sum"
-	@echo "  make docker-up   - поднять стек в Docker (после step_011)"
-	@echo "  make docker-down - остановить стек (после step_011)"
-	@echo "  make loadtest    - прогнать нагрузочный тест k6"
-	@echo "  make evaluate    - оценить точность на синтетике"
 	@echo "  make docker-build - собрать Docker-образ"
 	@echo "  make docker-up   - поднять стек в Docker"
 	@echo "  make docker-down - остановить стек"
+	@echo "  make loadtest    - прогнать нагрузочный тест k6"
+	@echo "  make evaluate    - оценить точность на синтетике"
+	@echo "  make ci          - lint, тесты и сборка"
 	@echo "  make k8s-render  - отрендерить Kubernetes-манифесты"
 	@echo "  make k8s-dry-run - проверить Kubernetes-манифесты"
 	@echo "  make k8s-apply   - применить манифесты в кластере"
@@ -59,6 +58,8 @@ vet:
 lint: tidy fmt
 	$(GCI) write . --skip-generated -s standard -s default
 	golangci-lint run --fix
+
+ci: lint test build
 
 tidy:
 	go mod tidy
