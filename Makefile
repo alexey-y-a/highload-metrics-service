@@ -6,6 +6,9 @@ CMD_PATH := ./cmd/api
 COMPOSE_FILE := deploy/docker-compose.yml
 K8S_DIR := deploy/k8s
 MONITORING_NAMESPACE := monitoring
+LOADTEST_BASE_URL ?= http://host.docker.internal:8080
+LOADTEST_RATE ?= 1500
+LOADTEST_DURATION ?= 3m
 
 # gci установлен в GOPATH/bin, которого может не быть в PATH.
 GCI := $(shell go env GOPATH)/bin/gci
@@ -22,7 +25,7 @@ help:
 	@echo "  make tidy        - обновить go.mod и go.sum"
 	@echo "  make docker-up   - поднять стек в Docker (после step_011)"
 	@echo "  make docker-down - остановить стек (после step_011)"
-	@echo "  make loadtest    - прогнать нагрузочный тест (после step_016)"
+	@echo "  make loadtest    - прогнать нагрузочный тест k6"
 	@echo "  make evaluate    - оценить точность на синтетике"
 	@echo "  make docker-build - собрать Docker-образ"
 	@echo "  make docker-up   - поднять стек в Docker"
@@ -99,4 +102,4 @@ monitoring-delete:
 	kubectl delete namespace $(MONITORING_NAMESPACE) --ignore-not-found
 
 loadtest:
-	docker compose -f $(COMPOSE_FILE) --profile loadtest run --rm loadtest
+	BASE_URL=$(LOADTEST_BASE_URL) RATE=$(LOADTEST_RATE) DURATION=$(LOADTEST_DURATION) docker compose -f $(COMPOSE_FILE) --profile loadtest run --rm loadtest
