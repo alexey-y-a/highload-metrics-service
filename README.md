@@ -114,6 +114,69 @@ make monitoring-install
 kubectl get pods -n monitoring
 ```
 
+Prometheus:
+
+```bash
+kubectl port-forward -n monitoring svc/prometheus-server 9090:80
+```
+
+Открой `http://localhost:9090`, проверь `Status -> Targets`: поды `metrics-service` должны быть `UP`, а в `Alerts` - правило `HighAnomalyRate`.
+
+Grafana:
+
+```bash
+kubectl port-forward -n monitoring svc/grafana 3000:80
+```
+
+Открой `http://localhost:3000`, логин `admin`, пароль `admin`. Дашборды:
+
+- `Metrics Service - Overview`;
+- `Metrics Service - Analytics`;
+- `Metrics Service - Cache`.
+
+Alertmanager:
+
+```bash
+kubectl port-forward -n monitoring svc/prometheus-alertmanager 9093:9093
+```
+
+Открой `http://localhost:9093`. Правило `HighAnomalyRate` срабатывает, когда `analytics_anomalies_total` превышает 5 аномалий в минуту в течение 1 минуты.
+
+Удалить monitoring stack:
+
+```bash
+make monitoring-delete
+```
+
+## Нагрузочный тест
+
+k6 генерирует поток метрик со случайным CPU по 20 устройствам и проверяет, что p95 latency меньше 50 мс.
+
+```bash
+make loadtest
+```
+
+Параметры:
+
+| Переменная | По умолчанию | Назначение |
+|---|---|---|
+| `LOADTEST_BASE_URL` | `http://host.docker.internal:8080` | адрес Ingress |
+| `LOADTEST_RATE` | `1500` | запросов в секунду |
+| `LOADTEST_DURATION` | `3m` | длительность теста |
+
+Пример:
+
+```bash
+make loadtest LOADTEST_RATE=800 LOADTEST_DURATION=5m
+```
+
+HPA: min 2, max 4, целевая загрузка CPU 70%. Во время теста HPA масштабирует `metrics-service`:
+
+```bash
+kubectl get hpa -n metrics -w
+kubectl get pods -n metrics -w
+```
+
 ## Переменные окружения
 
 | Переменная | По умолчанию | Назначение |
@@ -224,6 +287,7 @@ curl 'http://localhost:8080/analyze?device_id=sensor-1'
 - Шаг 12: добавлены Kubernetes-манифесты: Deployment, Service, Redis, HPA и Ingress.
 - Шаг 13: добавлен локальный Kind-кластер и initContainer wait-for-redis.
 - Шаг 14: добавлены Prometheus, Grafana и три дашборда.
+- Шаг 15: включён Alertmanager, добавлено правило HighAnomalyRate и нагрузочный тест k6.
 
 ## Оценка качества
 
